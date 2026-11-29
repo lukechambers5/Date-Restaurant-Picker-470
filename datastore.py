@@ -76,6 +76,12 @@ class Store:
             rev_path = os.path.join(root, "sample_data", "restaurant_reviews.jsonl")
             self.source = "sample"
 
+        # real College Station data from osm_pull.py replaces the made-up sample
+        osm_path = os.path.join(root, "osm_restaurants.jsonl")
+        if self.source == "sample" and os.path.exists(osm_path):
+            self.source = "osm"
+            meta_path = rev_path = os.devnull
+
         meta = {}
         with open(meta_path, encoding="utf-8") as f:
             for line in f:
@@ -101,12 +107,12 @@ class Store:
                     docs[b].append(r["text"])
 
         # our own collected data: OSM restaurants with crawled website text
-        osm_path = os.path.join(root, "osm_restaurants.jsonl")
         if os.path.exists(osm_path):
             with open(osm_path, encoding="utf-8") as f:
                 for line in f:
                     o = json.loads(line)
-                    if not o.get("website_text") or o.get("lat") is None:
+                    # in OSM-only mode keep every place; name and cuisine are still searchable
+                    if (not o.get("website_text") and self.source != "osm") or o.get("lat") is None:
                         continue
                     oid = "osm:" + o["osm_id"]
                     meta[oid] = {
@@ -115,7 +121,7 @@ class Store:
                         "price": None, "categories": [c.strip().title() for c in (o.get("cuisine") or "").split(";") if c],
                         "attributes": {}, "source": "osm",
                     }
-                    docs[oid] = [o["website_text"]]
+                    docs[oid] = [o.get("website_text") or ""]
 
         self.ids = [i for i in docs if i in meta and docs[i]]
         self.meta = [meta[i] for i in self.ids]
